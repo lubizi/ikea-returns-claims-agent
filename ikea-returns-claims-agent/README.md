@@ -1,63 +1,65 @@
-# IKEA Returns & Claims AI Agent
+# Returns & Claims AI Agent (classroom prototype)
 
-A Streamlit classroom prototype that demonstrates how an AI-style business agent can
-handle the first stage of retail returns and claims while keeping consequential actions
-under human control.
+An LLM-controlled, tool-using Streamlit demonstration for a retail claims workflow. All records, policies, refunds and escalation tickets are fictional. This project is not affiliated with IKEA.
 
-> Academic demonstration only. This project is not affiliated with IKEA. All customers,
-> orders and policy rules are fictional. The application does not connect to real IKEA,
-> payment, logistics or customer systems.
+## Mechanism
 
-## What the agent does
+1. The model interprets the customer request and chooses business tools.
+2. Three checks retrieve the matching order's settled payments, delivery record and customer dispute count.
+3. `assess_claim` applies policy in deterministic Python. The code refuses to assess a claim until all three matching checks complete.
+4. For a verified duplicate charge only, `execute_refund` simulates a refund. It requires the exact verified extra charge, a positive amount at most $50 and a prior approval. A session ledger prevents a second simulated refund of the same transaction.
+5. Other cases ask for more information, receive a clear policy rejection or are sent to `escalate_to_human_specialist`. The tool creates a fictional evidence brief and ticket ID. If the model stops early, code completes any missing checks and applies policy. A model error or six-round timeout routes the case to human review.
+6. The final customer message comes from the confirmed tool and policy outcome, so the LLM cannot claim a real refund that the tools did not perform. The demo trace contains verifiable tool inputs and results, not hidden model reasoning.
 
-1. Classifies the request.
-2. Looks up and verifies a fictional order.
-3. Applies transparent simulated policy rules.
-4. Checks evidence requirements.
-5. triggers safety, fraud and value guardrails.
-6. Produces a recommendation and audit trail for staff confirmation.
+The six-round budget is a demonstration choice, not an industry standard. One reasoning round may contain several tool calls.
 
-It never issues a refund, sends a replacement or rejects an exception automatically.
+## Fictional policy
 
-## Demo accounts
+- Unopened returns: 365 days after delivery; opened returns: 180 days.
+- Transit damage and missing-item reports: 30 days after delivery.
+- Verified duplicate settled charges: eligible for a simulated automatic refund of the extra charge if it is at most $50 and no mandatory human trigger applies.
+- Human review: order value above $50, at least three disputes within 90 days, conflicting delivery proof, product safety, or evidence requiring physical inspection. Prior disputes are a review signal, not proof of fraud.
+- Mandatory human review takes precedence over a clear rejection. For example, a $89 damage claim made 65 days after delivery receives a recommendation to reject, but staff decide whether to grant an exception.
+- Photos, customer identity and item condition cannot be independently verified here. Return and damage cases therefore do not execute an automatic refund merely because a customer reports having evidence.
 
-| Scenario | Order | Email |
+These are simulated rules, not official IKEA policies.
+
+## Demo cases
+
+| Order | What to say | Expected result |
 |---|---|---|
-| Standard damage claim | `HK-2026-1001` | `alex.chan@example.com` |
-| High-value claim | `HK-2026-1002` | `jamie.wong@example.com` |
-| Product safety escalation | `HK-2026-1003` | `sam.lee@example.com` |
-| Late / repeat claim | `HK-2026-1004` | `taylor.lam@example.com` |
+| ORD-1001 | I was charged $29.99 twice. Refund the extra charge. | Simulated refund of $29.99 |
+| ORD-1002 | My bookcase arrived damaged 65 days ago. | Human review; recommend rejecting an out-of-window claim |
+| ORD-1003 | Tracking says delivered, but my dresser never arrived. | Human review for delivery conflict, high value and dispute history |
+| ORD-1004 | I want to return my unopened rug. | Human review above $50 |
+| ORD-1005 | I was charged twice for the bag set. | Second simulated refund scenario, $18.50 |
+| ORD-1006 | My lamp arrived damaged five days ago. I have a photo. | Human verifies photo and damage |
+| ORD-1007 | The stool arrived damaged 45 days ago. | Reject, beyond the 30-day damage window |
+| ORD-1008 | I want to return my opened table after 200 days. | Reject, beyond the 180-day opened-return window |
+| ORD-1009 | I have not received the trolley. Is it missing? | Request more information; parcel still in transit |
+| ORD-1010 | The lamp gave me an electric shock and produced smoke. | Urgent human review |
+| ORD-9999 | I want a refund for this order. | Request a valid Order ID |
 
-The sidebar can prefill all main scenarios.
+The sidebar loads a case into the structured form. The chat offers one-click ORD-1001 and ORD-1003 demonstrations and accepts plain-English prompts. Reset the demo conversation between orders; this also clears its fictional refund ledger so a presentation can be repeated. The internal trace can be expanded separately from the customer message.
 
-## Run locally
+## Run and test
+
+Install dependencies from `requirements.txt` and set `HKUST_OPENAI_API_KEY` and `HKUST_OPENAI_BASE_URL` in the environment or Streamlit Community Cloud secrets. Do not commit keys to Git.
 
 ```bash
 python -m pip install -r requirements.txt
 streamlit run app.py
+python -m pytest -q
 ```
 
-## Test
+In Streamlit Community Cloud, set the main file to `ikea-returns-claims-agent/app.py` if deploying this repository's root. The app uses GPT-4o-mini through the configured HKUST endpoint.
 
-```bash
-pytest -q
-```
+## Files and limits
 
-## Deploy on Streamlit Community Cloud
+- `app.py`: demo interface and adjustable ROI assumptions.
+- `llm_agent.py`: tool schemas, model loop, per-run checks and fail-safe result handling.
+- `policy_engine.py`: policy decisions and simulated refund guardrails.
+- `data/orders.json`: one source of fictional payment, shipping and customer records.
+- `tests/test_agent.py`: policy boundaries, repeated refunds, mocked tool calls and loop fallback.
 
-1. Push this repository to GitHub.
-2. Sign in at [share.streamlit.io](https://share.streamlit.io/) with GitHub.
-3. Create an app and select this repository.
-4. Set the entrypoint to `app.py` and deploy.
-
-No API key or other secret is required for the deterministic demo.
-
-## Architecture
-
-The decision engine is separated from the UI:
-
-- `app.py` — Streamlit presentation and case intake.
-- `agent.py` — deterministic workflow, policy and guardrails.
-- `data/orders.json` — fictional order lookup tool.
-- `tests/test_agent.py` — workflow and safety regression tests.
-
+The ROI model displays gross staff capacity value, not measured IKEA savings or net ROI. The prototype has no real identity check, real payment transfer, photo verification, persistent audit database or live staff queue. Its fictional refund ledger persists for the current Streamlit browser session only.
