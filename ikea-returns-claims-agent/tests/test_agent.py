@@ -69,7 +69,8 @@ def test_agent_calls_tools_before_simulated_refund():
     result = _run([{"role": "user", "content": "I was charged twice for ORD-1001. Refund the extra."}],
                   6, {}, ScriptedModel(responses))
     assert result["status"] == "SIMULATED_REFUND"
-    assert "No real payment" in result["final_message"]
+    assert "refund request has been recorded" in result["final_message"]
+    assert "simulated" not in result["final_message"].lower()
     assert [step["tool"] for step in result["tool_trace"]] == [
         "check_payment_gateway", "check_shipping_status", "get_customer_risk_profile", "assess_claim", "execute_refund"]
 
