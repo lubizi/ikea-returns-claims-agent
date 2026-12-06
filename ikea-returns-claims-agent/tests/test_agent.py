@@ -135,3 +135,14 @@ def test_chat_missing_delivery_escalates_and_does_not_inherit_previous_reason():
     assert result["status"] == "ESCALATED"
     assert result["tool_trace"][-1]["tool"] == "escalate_to_human_specialist"
     assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
+
+
+def test_refund_next_steps_use_existing_reference_without_new_action():
+    history = [{"role": "user", "content": "ORD-1001: I was charged $29.99 twice."},
+               {"role": "assistant", "content": "Your refund request has been recorded."},
+               {"role": "user", "content": "What do I need to do next?"}]
+    result = _run(history, 6, {"ORD-1001:TX-902": "REQ-ORD-1001-TX-902"})
+    assert result["status"] == "REQUEST_RECORDED"
+    assert "don't need to submit anything else" in result["final_message"]
+    assert "REQ-ORD-1001-TX-902" in result["final_message"]
+    assert result["tool_trace"] == []
