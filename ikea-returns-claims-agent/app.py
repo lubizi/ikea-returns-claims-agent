@@ -100,7 +100,7 @@ with tab_chat:
     if prompt:
         st.session_state.chat_messages.append({"role": "user", "content": prompt})
         try:
-            with st.spinner("Checking claim..."):
+            with st.spinner("Understanding the claim and checking order records..."):
                 outcome = run_llm_agent_with_history(st.session_state.chat_messages,
                                                      ledger=st.session_state.setdefault("refund_ledger", {}))
             st.session_state.chat_messages.append({"role": "assistant", "content": outcome["final_message"]})
