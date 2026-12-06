@@ -1,91 +1,135 @@
-from datetime import date
+from langchain_core.messages import AIMessage
 
-from agent import ClaimRequest, Decision, IssueType, evaluate_claim, load_orders
-
-
-TODAY = date(2026, 11, 17)
-ORDERS = load_orders()
+from llm_agent import _claimed_type, _run
+from policy_engine import ORDERS, assess_claim, simulate_refund
 
 
-def request(**overrides):
-    values = {
-        "order_id": "HK-2026-1001",
-        "email": "alex.chan@example.com",
-        "issue_type": IssueType.DAMAGED.value,
-        "description": "The tabletop arrived cracked.",
-        "requested_resolution": "Replacement",
-        "evidence_provided": True,
-        "item_opened_or_assembled": False,
-    }
-    values.update(overrides)
-    return ClaimRequest(**values)
+def test_duplicate_verified_exact_refund_and_replay():
+    assessment = assess_claim("ORD-1001", "duplicate_charge")
+    assert assessment["decision"] == "AUTO_REFUND_ELIGIBLE"
+    ledger = {}
+    assert simulate_refund(assessment, 29.99, ledger)["status"] == "SIMULATED_REFUND"
+    assert simulate_refund(assessment, 29.99, ledger)["status"] == "ALREADY_SIMULATED"
+    assert len(ledger) == 1
 
 
-def assess(**overrides):
-    return evaluate_claim(request(**overrides), today=TODAY, orders=ORDERS)
+def test_refund_gate_blocks_wrong_amount_and_unverified_case():
+    assessment = assess_claim("ORD-1001", "duplicate_charge")
+    for amount in (0, -1, 30, 50.01, float("nan")):
+        assert simulate_refund(assessment, amount, {})["status"] == "BLOCKED"
+    assert simulate_refund(assess_claim("ORD-1007", "transit_damage"), 24.99, {})["status"] == "BLOCKED"
 
 
-def test_standard_damage_claim_is_ready_for_confirmation():
-    result = assess()
-    assert result.decision == Decision.AUTO_ELIGIBLE
-    assert len(result.workflow) == 6
-    assert result.estimated_amount_hkd == 1299
+def test_ambiguous_duplicate_without_two_settled_charges():
+    assert assess_claim("ORD-1005", "duplicate_charge")["decision"] == "AUTO_REFUND_ELIGIBLE"
+    assert assess_claim("ORD-1006", "duplicate_charge")["decision"] == "REQUEST_INFO"
 
 
-def test_unknown_order_requests_information_without_leaking_order_data():
-    result = assess(order_id="HK-2026-9999")
-    assert result.decision == Decision.REQUEST_INFO
-    assert result.order is None
+def test_mandatory_review_precedes_late_rejection():
+    result = assess_claim("ORD-1002", "transit_damage")
+    assert result["decision"] == "ESCALATE"
+    assert any("Recommend rejection" in reason for reason in result["reasons"])
+    assert assess_claim("ORD-1007", "transit_damage")["decision"] == "REJECT"
+    assert assess_claim("ORD-1008", "return_opened")["decision"] == "REJECT"
 
 
-def test_email_mismatch_blocks_claim_and_order_data():
-    result = assess(email="attacker@example.com")
-    assert result.decision == Decision.REQUEST_INFO
-    assert result.order is None
-    assert "Identity mismatch" in result.guardrails_triggered[0]
+def test_delivery_dispute_safety_and_self_reported_evidence():
+    assert assess_claim("ORD-1003", "item_not_received")["decision"] == "ESCALATE"
+    assert assess_claim("ORD-1010", "safety")["decision"] == "ESCALATE"
+    assert assess_claim("ORD-1006", "transit_damage")["decision"] == "REQUEST_INFO"
+    assert assess_claim("ORD-1006", "transit_damage", True)["decision"] == "ESCALATE"
+    assert assess_claim("ORD-1009", "item_not_received")["decision"] == "REQUEST_INFO"
+    assert assess_claim("ORD-9999", "other")["decision"] == "REQUEST_INFO"
 
 
-def test_damage_claim_requires_evidence():
-    result = assess(evidence_provided=False)
-    assert result.decision == Decision.REQUEST_INFO
-    assert result.required_information
+class ScriptedModel:
+    def __init__(self, responses):
+        self.responses = iter(responses)
+
+    def bind_tools(self, tools):
+        return self
+
+    def invoke(self, messages):
+        return next(self.responses)
 
 
-def test_high_value_claim_requires_human_review():
-    result = assess(
-        order_id="HK-2026-1002",
-        email="jamie.wong@example.com",
-        issue_type=IssueType.RETURN.value,
-        description="The sofa does not fit.",
-        requested_resolution="Refund",
-    )
-    assert result.decision == Decision.HUMAN_REVIEW
-    assert any("High-value" in item for item in result.guardrails_triggered)
+def tool(name, args, index):
+    return {"name": name, "args": args, "id": f"call-{index}"}
 
 
-def test_safety_language_gets_urgent_human_review():
-    result = assess(description="The lamp produced smoke and an electric shock.")
-    assert result.decision == Decision.HUMAN_REVIEW
-    assert any("safety" in item.lower() for item in result.guardrails_triggered)
+def test_agent_calls_tools_before_simulated_refund():
+    responses = [
+        AIMessage(content="", tool_calls=[tool("check_payment_gateway", {"order_id": "ORD-1001"}, 1),
+                                          tool("check_shipping_status", {"order_id": "ORD-1001"}, 2)]),
+        AIMessage(content="", tool_calls=[tool("get_customer_risk_profile", {"customer_id": "CUST-88"}, 3)]),
+        AIMessage(content="", tool_calls=[tool("assess_claim", {"order_id": "ORD-1001", "claim_type": "duplicate_charge"}, 4)]),
+        AIMessage(content="", tool_calls=[tool("execute_refund", {"order_id": "ORD-1001", "amount": 29.99}, 5)]),
+        AIMessage(content="A real refund has been processed."),
+    ]
+    result = _run([{"role": "user", "content": "I was charged twice for ORD-1001. Refund the extra."}],
+                  6, {}, ScriptedModel(responses))
+    assert result["status"] == "SIMULATED_REFUND"
+    assert "No real payment" in result["final_message"]
+    assert [step["tool"] for step in result["tool_trace"]] == [
+        "check_payment_gateway", "check_shipping_status", "get_customer_risk_profile", "assess_claim", "execute_refund"]
 
 
-def test_outside_return_window_is_not_eligible():
-    result = assess(
-        order_id="HK-2026-1004",
-        email="taylor.lam@example.com",
-        issue_type=IssueType.RETURN.value,
-        description="Changed my mind.",
-        requested_resolution="Refund",
-    )
-    assert result.decision == Decision.NOT_ELIGIBLE
+def test_wrong_order_checks_and_early_refund_fail_closed():
+    responses = [
+        AIMessage(content="", tool_calls=[tool("check_payment_gateway", {"order_id": "ORD-1005"}, 1),
+                                          tool("execute_refund", {"order_id": "ORD-1001", "amount": 29.99}, 2)]),
+        AIMessage(content="Refunded."),
+    ]
+    result = _run([{"role": "user", "content": "ORD-1001 was charged twice."}],
+                  6, {}, ScriptedModel(responses))
+    assert result["status"] == "SIMULATED_REFUND"
+    assert result["tool_trace"][0]["result"]["error"]
+    assert result["tool_trace"][1]["result"]["status"] == "BLOCKED"
+    assert result["tool_trace"][-1]["source"] == "code_fallback"
+    assert [step["tool"] for step in result["tool_trace"][-5:]] == [
+        "check_payment_gateway", "check_shipping_status", "get_customer_risk_profile", "assess_claim", "execute_refund"]
 
 
-def test_refund_delay_always_routes_to_staff():
-    result = assess(
-        issue_type=IssueType.REFUND_DELAY.value,
-        description="The expected refund has not arrived.",
-        requested_resolution="Status update",
-    )
-    assert result.decision == Decision.HUMAN_REVIEW
-    assert any("Payment status" in item for item in result.guardrails_triggered)
+def test_max_rounds_escalate_in_code():
+    model = ScriptedModel([AIMessage(content="", tool_calls=[tool("check_payment_gateway", {"order_id": "ORD-1001"}, i)])
+                           for i in range(1, 7)])
+    result = _run([{"role": "user", "content": "I was charged twice for ORD-1001."}], 6, {}, model)
+    assert result["status"] == "ESCALATED"
+    assert result["tool_trace"][-1]["source"] == "code_fallback"
 
+
+def test_all_scenarios_have_complete_consistent_records():
+    assert len(ORDERS) == 10
+    for key, order in ORDERS.items():
+        assert key == order["order_id"]
+        assert order["charges"] and order["customer_id"] and order["shipping"]["status"]
+
+
+def test_chat_phrasing_and_safety_override():
+    assert _claimed_type([{"role": "user", "content": "ORD-1003 never arrived."}]) == "item_not_received"
+    assert _claimed_type([{"role": "user", "content": "ORD-1010 was charged twice and began to smoke."}]) == "safety"
+
+
+def test_chat_intake_and_multiturn_reason_need_no_model():
+    first = _run([{"role": "user", "content": "Request for refund"}], 6, {})
+    assert first["status"] == "REQUEST_INFO" and "Order ID" in first["final_message"]
+    second = _run([{"role": "user", "content": "Request for refund"},
+                   {"role": "assistant", "content": first["final_message"]},
+                   {"role": "user", "content": "ORD-1001"}], 6, {})
+    assert "What happened" in second["final_message"]
+    conversation = [{"role": "user", "content": "I was charged twice"},
+                    {"role": "assistant", "content": "Please share your Order ID."},
+                    {"role": "user", "content": "ORD-1001"}]
+    result = _run(conversation, 6, {}, ScriptedModel([AIMessage(content="Here's your refund.")]))
+    assert result["status"] == "SIMULATED_REFUND"
+    assert len(result["tool_trace"]) == 5
+
+
+def test_chat_missing_delivery_escalates_and_does_not_inherit_previous_reason():
+    history = [{"role": "user", "content": "ORD-1001 was charged twice."},
+               {"role": "assistant", "content": "A simulated refund was recorded."},
+               {"role": "user", "content": "ORD-1003 never arrived; tracking says delivered."}]
+    result = _run(history, 6, {}, ScriptedModel([AIMessage(content="I'll refund this now.")]))
+    assert result["status"] == "ESCALATED"
+    assert result["tool_trace"][-1]["tool"] == "escalate_to_human_specialist"
+    assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
