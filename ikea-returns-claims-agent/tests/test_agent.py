@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage
 
-from llm_agent import _claimed_type, _run
+from llm_agent import _claimed_type, _response, _run
 from policy_engine import ORDERS, assess_claim, simulate_refund
 
 
@@ -222,6 +222,38 @@ def test_refund_next_steps_use_existing_reference_without_new_action():
                {"role": "user", "content": "What do I need to do next?"}]
     result = _run(history, 6, {"ORD-1001:TX-902": "REQ-ORD-1001-TX-902"})
     assert result["status"] == "REQUEST_RECORDED"
-    assert "don't need to submit anything else" in result["final_message"]
+    assert "don't need to submit another request" in result["final_message"]
     assert "REQ-ORD-1001-TX-902" in result["final_message"]
     assert result["tool_trace"] == []
+
+
+def test_customer_responses_cover_policy_outcomes_without_internal_demo_language():
+    cases = [
+        ("ORD-1001", "duplicate_charge", {"status": "SIMULATED_REFUND", "amount": 29.99,
+                                           "reference": "REQ-ORD-1001-TX-902"}),
+        ("ORD-1003", "item_not_received", {"status": "ESCALATED_TO_HUMAN", "ticket_id": "ESC-ORD-1003"}),
+        ("ORD-1002", "transit_damage", {"status": "ESCALATED_TO_HUMAN", "ticket_id": "ESC-ORD-1002"}),
+        ("ORD-1004", "return_unopened", {"status": "ESCALATED_TO_HUMAN", "ticket_id": "ESC-ORD-1004"}),
+        ("ORD-1010", "safety", {"status": "ESCALATED_TO_HUMAN", "ticket_id": "ESC-ORD-1010"}),
+        ("ORD-1005", "duplicate_charge", {"status": "SIMULATED_REFUND", "amount": 18.50,
+                                           "reference": "REQ-ORD-1005-TX-921"}),
+        ("ORD-1007", "transit_damage", None),
+        ("ORD-1008", "return_opened", None),
+        ("ORD-1006", "transit_damage", None),
+        ("ORD-1009", "item_not_received", None),
+        ("ORD-1006", "duplicate_charge", None),
+    ]
+    for order_id, claim_type, action in cases:
+        status, message = _response(assess_claim(order_id, claim_type), action, order_id)
+        assert status and message
+        assert not any(word in message.lower() for word in ("demo", "prototype", "simulat", "autonomous limit"))
+    assert "refund has not been paid yet" in _response(
+        assess_claim("ORD-1001", "duplicate_charge"), cases[0][2], "ORD-1001")[1]
+    assert "30-day reporting period" in _response(assess_claim("ORD-1007", "transit_damage"), None, "ORD-1007")[1]
+    for assessment, action in [
+        (assess_claim("ORD-1001", "duplicate_charge"),
+         {"status": "ALREADY_SIMULATED", "reference": "REQ-ORD-1001-TX-902"}),
+        (None, {"status": "ESCALATED_TO_HUMAN", "ticket_id": "ESC-ORD-1003"}),
+    ]:
+        message = _response(assessment, action, "ORD-1003")[1]
+        assert not any(word in message.lower() for word in ("demo", "prototype", "simulat"))
