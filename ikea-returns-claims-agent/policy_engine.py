@@ -112,7 +112,7 @@ def simulate_refund(assessment: dict, amount: float, ledger: dict) -> dict:
     key = f"{order_id}:{verified['extra_tx_id']}"
     if key in ledger:
         return {"status": "ALREADY_SIMULATED", "order_id": order_id, "reference": ledger[key]}
-    reference = f"DEMO-REF-{order_id}-{verified['extra_tx_id']}"
+    reference = f"REQ-{order_id}-{verified['extra_tx_id']}"
     ledger[key] = reference
     return {"status": "SIMULATED_REFUND", "order_id": order_id, "amount": float(expected), "reference": reference,
             "notice": "No real payment was made"}

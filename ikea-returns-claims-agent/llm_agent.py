@@ -88,7 +88,7 @@ def _intake_response(order_id: str | None, claimed_type: str | None) -> str:
     if not order_id:
         return "Could you share your Order ID (for example, ORD-1001)? Please also tell me what happened."
     if order_id not in ORDERS:
-        return f"I couldn't find {order_id} in the demo orders. Please check the Order ID so I can look into your claim."
+        return f"I couldn't find {order_id} in our records. Please check the Order ID so I can look into your claim."
     if not claimed_type:
         return (f"Thanks, I have {order_id}. What happened with this order? "
                 "For example, was it a duplicate charge, damaged item, missing delivery, or return?")
@@ -97,19 +97,19 @@ def _intake_response(order_id: str | None, claimed_type: str | None) -> str:
 
 def _response(assessment: dict | None, action: dict | None, order_id: str | None) -> tuple[str, str]:
     if action and action["status"] == "SIMULATED_REFUND":
-        return "SIMULATED_REFUND", (f"A simulated refund of ${action['amount']:.2f} for {order_id}'s verified duplicate charge "
-                                    f"has been recorded (reference {action['reference']}). No real payment was made.")
+        return "SIMULATED_REFUND", (f"We verified an extra charge of ${action['amount']:.2f} on {order_id}. "
+                                    f"Your refund request has been recorded under reference {action['reference']}.")
     if action and action["status"] == "ALREADY_SIMULATED":
-        return "ALREADY_SIMULATED", f"A simulated refund for this duplicate charge has already been recorded ({action['reference']})."
+        return "ALREADY_SIMULATED", f"Your refund request for this extra charge has already been recorded under reference {action['reference']}."
     if action and action["status"] == "ESCALATED_TO_HUMAN":
         reasons = "; ".join(assessment.get("reasons", [])) if assessment else "the automated check could not complete"
-        return "ESCALATED", f"Your claim has been sent for simulated human review (ticket {action['ticket_id']}). Reason: {reasons}. No refund was made."
+        return "ESCALATED", f"Your claim needs review by a specialist (case {action['ticket_id']}). Reason: {reasons}."
     if assessment:
         reasons = "; ".join(assessment.get("reasons", []))
         if assessment["decision"] == "REJECT":
-            return "REJECTED", f"This claim falls outside the simulated policy: {reasons}. No refund was made. You may request staff review."
+            return "REJECTED", f"This claim falls outside the policy: {reasons}. You may request a review."
         if assessment["decision"] == "REQUEST_INFO":
-            return "REQUEST_INFO", f"We need more information before deciding: {reasons}. No refund was made."
+            return "REQUEST_INFO", f"We need more information before deciding: {reasons}."
     return "REQUEST_INFO", "Please provide a valid Order ID and the reason for your claim."
 
 

@@ -5,9 +5,8 @@ import streamlit as st
 from llm_agent import run_llm_agent, run_llm_agent_with_history
 from policy_engine import ORDERS
 
-st.set_page_config(page_title="Returns & Claims Agent Demo", page_icon="🛋️", layout="wide")
+st.set_page_config(page_title="Returns & Claims Agent", page_icon="🛋️", layout="wide")
 st.title("Returns & Claims AI Agent")
-st.caption("Classroom simulation using fictional records and policy. No real orders or payments are connected.")
 
 # Streamlit Cloud can briefly run a new app script with an older imported data module
 # while a multi-file GitHub update is being deployed. Show a useful diagnostic in
@@ -64,7 +63,7 @@ with tab_claim:
         st.selectbox("Claim type", ["duplicate_charge", "transit_damage", "item_not_received",
                                    "return_unopened", "return_opened", "safety", "other"], key="claim_type")
         st.text_area("Describe what happened", key="description")
-        st.checkbox("Customer says photo evidence is available (not verified by this demo)", key="evidence")
+        st.checkbox("Customer says photo evidence is available", key="evidence")
         submitted = st.form_submit_button("Assess claim", type="primary")
 
     if submitted:
@@ -76,7 +75,7 @@ with tab_claim:
                       f"Reason: {st.session_state.description}\n"
                       f"Photo evidence claimed: {st.session_state.evidence}")
             try:
-                with st.spinner("Checking fictional business records..."):
+                with st.spinner("Checking order and claim details..."):
                     st.session_state.result = run_llm_agent(ticket, ledger=st.session_state.setdefault("refund_ledger", {}))
             except ValueError as exc:
                 st.error(str(exc))
@@ -85,7 +84,7 @@ with tab_claim:
     if result:
         st.write(f"Outcome: **{result['status']}**")
         st.info(result["final_message"])
-        with st.expander("Internal tool-call audit trail (demo)"):
+        with st.expander("Internal tool-call audit trail"):
             for step in result["tool_trace"]:
                 st.write(f"**{step['tool']}**" + (" · code fallback" if step.get("source") else ""))
                 st.json({"arguments": step["args"], "result": step["result"]})
@@ -143,4 +142,3 @@ with tab_roi:
     st.caption("The 100% baseline reproduces the slide's optimistic 500-hour example. Lower the assisted share for a conservative scenario. These are assumptions, not IKEA measurements or net savings; model, integration, human-review and error costs are excluded.")
 
 st.divider()
-st.caption("Academic prototype. Fictional policies and orders. Not affiliated with IKEA.")
