@@ -137,6 +137,58 @@ def test_chat_missing_delivery_escalates_and_does_not_inherit_previous_reason():
     assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
 
 
+def test_missing_delivery_reason_after_order_id_advances_to_review():
+    for reason in ("did not receive delivery", "missing delivery"):
+        history = [{"role": "user", "content": "ORD-1003"},
+                   {"role": "assistant", "content": "What happened with this order?"},
+                   {"role": "user", "content": reason}]
+        result = _run(history, 6, {}, ScriptedModel([AIMessage(content="I'll check.")]))
+        assert result["status"] == "ESCALATED"
+        assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
+
+
+def test_model_interprets_paraphrase_not_in_keyword_list():
+    history = [{"role": "user", "content": "ORD-1003: The tracking says delivered, but the dresser isn't here."}]
+    assert _claimed_type(history) is None
+    responses = [
+        AIMessage(content="", tool_calls=[tool("check_payment_gateway", {"order_id": "ORD-1003"}, 1),
+                                          tool("check_shipping_status", {"order_id": "ORD-1003"}, 2)]),
+        AIMessage(content="", tool_calls=[tool("get_customer_risk_profile", {"customer_id": "CUST-19"}, 3)]),
+        AIMessage(content="", tool_calls=[tool("assess_claim", {"order_id": "ORD-1003", "claim_type": "item_not_received"}, 4)]),
+        AIMessage(content="", tool_calls=[tool("escalate_to_human_specialist", {"order_id": "ORD-1003"}, 5)]),
+    ]
+    result = _run(history, 6, {}, ScriptedModel(responses))
+    assert result["status"] == "ESCALATED"
+    assert result["tool_trace"][3]["result"]["claim_type"] == "item_not_received"
+    assert "delivery proof" in result["final_message"]
+
+
+def test_model_can_correct_a_misleading_return_keyword():
+    history = [{"role": "user", "content": "ORD-1003: I need to return? Actually, the dresser isn't here although tracking says delivered."}]
+    assert _claimed_type(history) == "return_unopened"
+    model = ScriptedModel([AIMessage(content="", tool_calls=[
+        tool("assess_claim", {"order_id": "ORD-1003", "claim_type": "item_not_received"}, 1)]),
+        AIMessage(content="I will check this.")])
+    result = _run(history, 6, {}, model)
+    assert result["status"] == "ESCALATED"
+    assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
+
+
+def test_1003_stalled_model_still_finishes_review_with_verified_evidence():
+    model = ScriptedModel([AIMessage(content="", tool_calls=[tool("check_payment_gateway", {"order_id": "ORD-1003"}, i)])
+                           for i in range(1, 7)])
+    result = _run([{"role": "user", "content": "ORD-1003 never arrived"}], 6, {}, model)
+    assert result["status"] == "ESCALATED"
+    assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
+    assert "delivery proof" in result["final_message"]
+
+
+def test_bare_order_still_asks_for_reason():
+    result = _run([{"role": "user", "content": "Please help me with order ORD-1003"}], 6, {})
+    assert result["status"] == "REQUEST_INFO"
+    assert "What happened" in result["final_message"]
+
+
 def test_refund_next_steps_use_existing_reference_without_new_action():
     history = [{"role": "user", "content": "ORD-1001: I was charged $29.99 twice."},
                {"role": "assistant", "content": "Your refund request has been recorded."},
