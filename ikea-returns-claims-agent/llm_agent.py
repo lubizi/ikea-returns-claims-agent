@@ -120,10 +120,11 @@ def _response(assessment: dict | None, action: dict | None, order_id: str | None
     if action and action["status"] == "SIMULATED_REFUND":
         return "SIMULATED_REFUND", (f"We verified an extra charge of ${action['amount']:.2f} on {order_id}. "
                                     f"Your refund request has been recorded under reference {action['reference']}. "
-                                    "You don't need to submit anything else right now. Please keep this reference for follow-up.")
+                                    "You don't need to submit another request. Please keep this reference for follow-up. "
+                                    "The refund has not been paid yet.")
     if action and action["status"] == "ALREADY_SIMULATED":
         return "ALREADY_SIMULATED", (f"Your refund request for this extra charge is already on record under reference {action['reference']}. "
-                                     "There's no need to submit it again. Please keep this reference for follow-up.")
+                                     "There's no need to submit it again. The refund has not been paid yet.")
     if action and action["status"] == "ESCALATED_TO_HUMAN":
         if assessment and assessment.get("claim_type") == "item_not_received":
             evidence = assessment["evidence"]
@@ -134,23 +135,54 @@ def _response(assessment: dict | None, action: dict | None, order_id: str | None
             if evidence["past_disputes_90d"] >= 3:
                 facts.append(f"The account has {evidence['past_disputes_90d']} prior disputes in the past 90 days. "
                              "This calls for review; it does not establish fraud.")
-            facts.append(f"The order value is ${evidence['order_amount']:.2f}, above the $50 autonomous limit.")
             return "ESCALATED", ("Based on the information gathered:\n\n" +
                                   "\n".join(f"- {fact}" for fact in facts) + "\n\n" +
                                   f"You reported that the item did not arrive despite the delivery record. "
                                   f"This discrepancy needs a specialist's review (case {action['ticket_id']}). "
-                                  "No refund has been issued by this demo.")
-        reasons = assessment.get("reasons", []) if assessment else []
+                                  "A refund has not been approved at this stage.")
+        if not assessment:
+            return "ESCALATED", (f"We need a specialist to review your claim (case {action['ticket_id']}). "
+                                 "A refund has not been approved at this stage.")
+        evidence = assessment.get("evidence", {})
+        facts = [f"Your order ({order_id}) for the {evidence['item']} has been located."] if evidence.get("item") else []
+        reasons = assessment.get("reasons", [])
+        customer_reasons = {
+            "Product safety concern": "The issue you described may involve product safety and needs prompt review.",
+            "Claim value exceeds the $50 autonomous limit": "The claim requires a specialist's approval.",
+            "At least three disputes in the past 90 days; this does not prove fraud":
+                "The account has three or more prior disputes in the past 90 days. This alone does not establish wrongdoing.",
+            "Photo evidence requires staff verification": "The reported damage and photo evidence need to be checked.",
+            "Reported after the 30-day transit-claim window":
+                "The issue was reported after the usual 30-day period for delivery claims.",
+            "Item condition and receipt of return require staff verification":
+                "The item's condition and receipt of the return need to be checked.",
+            "Claim requires staff assessment": "The issue needs a specialist to review the available details.",
+            "Recommend rejection, subject to human exception review":
+                "The claim is outside the usual time period; a specialist can consider any exception.",
+        }
+        facts.extend(dict.fromkeys(customer_reasons.get(reason, reason) for reason in reasons))
         return "ESCALATED", ("Based on the information gathered:\n\n" +
-                              "\n".join(f"- {reason}" for reason in reasons) + "\n\n" +
-                              f"A specialist review is required (case {action['ticket_id']}). "
-                              "No refund has been issued by this demo.")
+                              "\n".join(f"- {fact}" for fact in facts) + "\n\n" +
+                              f"Your claim needs a specialist's review (case {action['ticket_id']}). "
+                              "A refund has not been approved at this stage.")
     if assessment:
         reasons = "; ".join(assessment.get("reasons", []))
         if assessment["decision"] == "REJECT":
-            return "REJECTED", f"This claim falls outside the policy: {reasons}. You may request a review."
+            claim_type = assessment.get("claim_type")
+            period = "30-day reporting period" if claim_type in ("transit_damage", "item_not_received") else (
+                "180-day return period for opened items" if claim_type == "return_opened" else "365-day return period")
+            return "REJECTED", (f"This claim is outside the {period}, so we can't approve it under the standard policy. "
+                                "If there are exceptional circumstances, you can request a review.")
         if assessment["decision"] == "REQUEST_INFO":
-            return "REQUEST_INFO", f"We need more information before deciding: {reasons}."
+            if assessment.get("claim_type") == "duplicate_charge":
+                return "REQUEST_INFO", ("I couldn't confirm a second settled charge for this order. "
+                                        "Could you share the transaction date or reference for the extra charge?")
+            if assessment.get("claim_type") == "item_not_received":
+                return "REQUEST_INFO", ("The tracking record shows this order is still in transit. "
+                                        "Please check the latest delivery update and let us know if the expected delivery date has passed.")
+            if assessment.get("claim_type") == "transit_damage":
+                return "REQUEST_INFO", "We need a clear photo of the damage before this claim can be assessed."
+            return "REQUEST_INFO", f"I need more information to assess this claim: {reasons}."
     return "REQUEST_INFO", "Please provide a valid Order ID and the reason for your claim."
 
 
@@ -165,8 +197,8 @@ def _refund_follow_up(history: list[dict], ledger: dict, order_id: str | None) -
     if not reference:
         return None
     return (f"Your refund request is on record under reference {reference}. "
-            "You don't need to submit anything else right now. Please keep this reference for follow-up. "
-            "I can't confirm a payment date from this chat.")
+            "You don't need to submit another request. Please keep this reference for follow-up. "
+            "The refund has not been paid yet, and I can't confirm a payment date here.")
 
 
 def _run(history: list[dict], max_steps: int, ledger: dict, llm: Any = None) -> dict:

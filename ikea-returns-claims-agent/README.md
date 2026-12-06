@@ -11,6 +11,8 @@ An LLM-controlled, tool-using Streamlit demonstration for a retail claims workfl
 5. Other cases ask for more information, receive a clear policy rejection or are sent to `escalate_to_human_specialist`. The tool creates a fictional evidence brief and ticket ID. If the model stops early or reaches six rounds, code completes identifiable cases using verified records and applies policy. If the first model pass cannot classify a free-form reason, a focused model classification retries once; unclear cases request clarification. A timeout cannot trigger an automatic refund.
 6. The final customer message comes from the confirmed tool and policy outcome, so the LLM cannot claim a real refund that the tools did not perform. The demo trace contains verifiable tool inputs and results, not hidden model reasoning.
 
+Customer-facing replies use normal service language and explain the verified facts, the policy outcome and the next step. They do not expose classroom or implementation terminology. A recorded refund request is never described as a completed payment; a case needing specialist review is never described as approved. The no-payment and no-live-queue limitations remain documented here and enforced in code.
+
 The six-round budget is a demonstration choice, not an industry standard. One reasoning round may contain several tool calls. The model interprets customer wording and selects a claim type; keyword matching supplies a fallback, rather than blocking unfamiliar phrasing before the model sees it. Explicit form choices and safety reports remain enforced.
 
 ## Fictional policy

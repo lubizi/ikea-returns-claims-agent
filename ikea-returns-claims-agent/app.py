@@ -5,6 +5,16 @@ import streamlit as st
 from llm_agent import run_llm_agent, run_llm_agent_with_history
 from policy_engine import ORDERS
 
+CUSTOMER_SERVICE_ERROR = "We couldn't complete the assessment right now. Please try again later."
+STATUS_LABELS = {
+    "SIMULATED_REFUND": "Refund request recorded",
+    "ALREADY_SIMULATED": "Refund request already recorded",
+    "ESCALATED": "Specialist review required",
+    "REJECTED": "Outside standard policy",
+    "REQUEST_INFO": "More information needed",
+    "REQUEST_RECORDED": "Refund request recorded",
+}
+
 st.set_page_config(page_title="Returns & Claims Agent", page_icon="🛋️", layout="wide")
 st.title("Returns & Claims AI Agent")
 
@@ -13,7 +23,7 @@ st.title("Returns & Claims AI Agent")
 # that state instead of crashing halfway through the page.
 REQUIRED_ORDER_FIELDS = {"order_id", "item", "amount", "charges", "shipping", "customer", "demo"}
 if not ORDERS or any(not REQUIRED_ORDER_FIELDS.issubset(order) for order in ORDERS.values()):
-    st.error("The deployed order data is out of sync with this app. Reboot the app after the GitHub update completes.")
+    st.error("This service is temporarily unavailable. Please try again shortly.")
     st.stop()
 
 DEMO_CASES = {
@@ -77,12 +87,12 @@ with tab_claim:
             try:
                 with st.spinner("Checking order and claim details..."):
                     st.session_state.result = run_llm_agent(ticket, ledger=st.session_state.setdefault("refund_ledger", {}))
-            except ValueError as exc:
-                st.error(str(exc))
+            except ValueError:
+                st.error(CUSTOMER_SERVICE_ERROR)
 
     result = st.session_state.get("result")
     if result:
-        st.write(f"Outcome: **{result['status']}**")
+        st.write(f"Outcome: **{STATUS_LABELS.get(result['status'], 'Assessment pending')}**")
         st.info(result["final_message"])
         with st.expander("Internal tool-call audit trail"):
             for step in result["tool_trace"]:
@@ -107,8 +117,8 @@ with tab_chat:
             st.session_state.chat_trace = outcome["tool_trace"]
             st.session_state.chat_status = outcome["status"]
             st.rerun()
-        except ValueError as exc:
-            st.error(str(exc))
+        except ValueError:
+            st.error(CUSTOMER_SERVICE_ERROR)
 with tab_workflow:
     st.subheader("How the decision is made")
     if st.session_state.get("chat_trace"):
