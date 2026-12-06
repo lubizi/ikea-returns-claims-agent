@@ -9,6 +9,14 @@ st.set_page_config(page_title="Returns & Claims Agent Demo", page_icon="🛋️"
 st.title("Returns & Claims AI Agent")
 st.caption("Classroom simulation using fictional records and policy. No real orders or payments are connected.")
 
+# Streamlit Cloud can briefly run a new app script with an older imported data module
+# while a multi-file GitHub update is being deployed. Show a useful diagnostic in
+# that state instead of crashing halfway through the page.
+REQUIRED_ORDER_FIELDS = {"order_id", "item", "amount", "charges", "shipping", "customer", "demo"}
+if not ORDERS or any(not REQUIRED_ORDER_FIELDS.issubset(order) for order in ORDERS.values()):
+    st.error("The deployed order data is out of sync with this app. Reboot the app after the GitHub update completes.")
+    st.stop()
+
 DEMO_CASES = {
     "ORD-1001 · duplicate $29.99": ("ORD-1001", "duplicate_charge", "I was charged $29.99 twice for the LACK side table. Please refund the extra charge."),
     "ORD-1002 · late damage and >$50": ("ORD-1002", "transit_damage", "The bookcase arrived damaged 65 days ago. I want a refund."),
