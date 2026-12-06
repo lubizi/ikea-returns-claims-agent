@@ -1,6 +1,6 @@
 from langchain_core.messages import AIMessage
 
-from llm_agent import _claimed_type, _response, _run
+from llm_agent import _case_text, _claimed_type, _response, _run
 from policy_engine import ORDERS, assess_claim, simulate_refund
 
 
@@ -214,6 +214,31 @@ def test_bare_order_still_asks_for_reason():
     result = _run([{"role": "user", "content": "Please help me with order ORD-1003"}], 6, {})
     assert result["status"] == "REQUEST_INFO"
     assert "What happened" in result["final_message"]
+
+
+def test_separate_claim_for_same_order_asks_for_reason_first():
+    history = [{"role": "user", "content": "ORD-1001 was charged twice."},
+               {"role": "assistant", "content": "Your refund request has been recorded."},
+               {"role": "user", "content": "i have a separate claim for ORD-1001"}]
+    result = _run(history, 6, {}, ScriptedModel([]))
+    assert result["status"] == "REQUEST_INFO"
+    assert "What happened" in result["final_message"]
+    assert result["tool_trace"] == []
+    assert _claimed_type(history) is None
+    assert _case_text(history) == "i have a separate claim for ORD-1001"
+
+
+def test_same_order_new_claim_does_not_inherit_previous_refund_reason():
+    history = [{"role": "user", "content": "ORD-1001 was charged twice."},
+               {"role": "assistant", "content": "Your refund request has been recorded."},
+               {"role": "user", "content": "i have a separate claim for ORD-1001"},
+               {"role": "assistant", "content": "What happened with this order?"},
+               {"role": "user", "content": "The table arrived damaged."}]
+    result = _run(history, 6, {}, ScriptedModel([AIMessage(content="I'll check.")]))
+    assert result["status"] == "REQUEST_INFO"
+    assert "photo of the damage" in result["final_message"]
+    assert result["tool_trace"][-1]["result"]["claim_type"] == "transit_damage"
+    assert not any(step["tool"] == "execute_refund" for step in result["tool_trace"])
 
 
 def test_refund_next_steps_use_existing_reference_without_new_action():
