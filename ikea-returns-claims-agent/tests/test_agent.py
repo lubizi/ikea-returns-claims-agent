@@ -108,6 +108,7 @@ def test_all_scenarios_have_complete_consistent_records():
 def test_chat_phrasing_and_safety_override():
     assert _claimed_type([{"role": "user", "content": "ORD-1003 never arrived."}]) == "item_not_received"
     assert _claimed_type([{"role": "user", "content": "ORD-1010 was charged twice and began to smoke."}]) == "safety"
+    assert _claimed_type([{"role": "user", "content": "I was charged $29.99 twice for the side table."}]) == "duplicate_charge"
 
 
 def test_chat_intake_and_multiturn_reason_need_no_model():
