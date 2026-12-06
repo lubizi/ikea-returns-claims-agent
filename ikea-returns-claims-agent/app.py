@@ -106,7 +106,7 @@ with tab_chat:
     for message in st.session_state.chat_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
-    prompt = st.chat_input("Describe your return or claim...")
+    prompt = st.chat_input("Tell me what happened with your order...")
     if prompt:
         st.session_state.chat_messages.append({"role": "user", "content": prompt})
         try:

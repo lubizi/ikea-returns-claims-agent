@@ -56,16 +56,29 @@ def get_llm() -> ChatOpenAI:
                       temperature=0, default_headers={"api-key": api_key})
 
 
+def _current_case(history: list[dict]) -> list[dict]:
+    """Start fresh for a new claim, including one about the same order."""
+    start = 0
+    active_order = None
+    for index, message in enumerate(history):
+        if message.get("role") != "user":
+            continue
+        text = str(message.get("content", ""))
+        ids = re.findall(r"\bORD-\d{4}\b", text, re.I)
+        new_order = ids[-1].upper() if ids else None
+        new_claim = re.search(r"\b(?:separate|another|new|different)\s+"
+                              r"(?:\w+\s+){0,2}(?:claim|case|issue|problem|request)\b", text, re.I)
+        if new_claim or (new_order and active_order and new_order != active_order):
+            start = index
+            active_order = new_order
+        elif new_order:
+            active_order = new_order
+    return history[start:]
+
+
 def _case_text(history: list[dict]) -> str:
-    """Keep the current order's dialogue when a customer starts another case."""
-    utterances = [str(m.get("content", "")) for m in history if m.get("role") == "user"]
-    all_ids = [match.upper() for text in utterances
-               for match in re.findall(r"\bORD-\d{4}\b", text, re.I)]
-    if len(set(all_ids)) > 1:
-        current = all_ids[-1]
-        last_start = max(i for i, text in enumerate(utterances) if current in text.upper())
-        utterances = utterances[last_start:]
-    return " ".join(utterances)
+    return " ".join(str(m.get("content", "")) for m in _current_case(history)
+                    if m.get("role") == "user")
 
 
 def _order_id(history: list[dict]) -> str | None:
@@ -110,7 +123,9 @@ def _intake_response(order_id: str | None, history: list[dict]) -> str:
     # Only stop for an empty or generic request. Let the model interpret actual
     # descriptions, including paraphrases the optional regex hints do not know.
     details = re.sub(r"\bORD-\d{4}\b|order\s*(?:id|number)\s*:", "", _case_text(history), flags=re.I)
-    if not re.sub(r"\b(?:please|help|me|with|my|claim|request|refund|for|the|order|hi|hello)\b|[^\w]+", "", details, flags=re.I):
+    if not re.sub(r"\b(?:i|have|a|an|to|file|make|please|help|me|with|my|claim|case|issue|problem|"
+                  r"separate|another|new|different|request|refund|for|the|order|this|about|hi|hello)\b|[^\w]+",
+                  "", details, flags=re.I):
         return (f"Thanks, I have {order_id}. What happened with this order? "
                 "For example, was it a duplicate charge, damaged item, missing delivery, or return?")
     return ""
@@ -224,7 +239,7 @@ best-supported claim type. For AUTO_REFUND_ELIGIBLE call execute_refund
 using the verified amount. For ESCALATE call escalate_to_human_specialist.
 For REJECT or REQUEST_INFO, do not call action tools. Never claim a real refund occurred.
 Never invent tool results. At most six reasoning rounds. Policy: {POLICY}""")]
-    for entry in history:
+    for entry in _current_case(history):
         if entry.get("role") == "user":
             messages.append(HumanMessage(content=entry["content"]))
         elif entry.get("role") == "assistant":

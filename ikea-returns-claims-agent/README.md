@@ -15,6 +15,8 @@ Customer-facing replies use normal service language and explain the verified fac
 
 The six-round budget is a demonstration choice, not an industry standard. One reasoning round may contain several tool calls. The model interprets customer wording and selects a claim type; keyword matching supplies a fallback, rather than blocking unfamiliar phrasing before the model sees it. Explicit form choices and safety reports remain enforced.
 
+A statement that a customer has a separate claim is an intake request, not a claim reason. The agent asks what happened before assessing it. A new claim starts a fresh case context even when it concerns the same order, so details from an earlier claim do not influence its classification.
+
 ## Fictional policy
 
 - Unopened returns: 365 days after delivery; opened returns: 180 days.
