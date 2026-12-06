@@ -98,9 +98,11 @@ def _intake_response(order_id: str | None, claimed_type: str | None) -> str:
 def _response(assessment: dict | None, action: dict | None, order_id: str | None) -> tuple[str, str]:
     if action and action["status"] == "SIMULATED_REFUND":
         return "SIMULATED_REFUND", (f"We verified an extra charge of ${action['amount']:.2f} on {order_id}. "
-                                    f"Your refund request has been recorded under reference {action['reference']}.")
+                                    f"Your refund request has been recorded under reference {action['reference']}. "
+                                    "You don't need to submit anything else right now. Please keep this reference for follow-up.")
     if action and action["status"] == "ALREADY_SIMULATED":
-        return "ALREADY_SIMULATED", f"Your refund request for this extra charge has already been recorded under reference {action['reference']}."
+        return "ALREADY_SIMULATED", (f"Your refund request for this extra charge is already on record under reference {action['reference']}. "
+                                     "There's no need to submit it again. Please keep this reference for follow-up.")
     if action and action["status"] == "ESCALATED_TO_HUMAN":
         reasons = "; ".join(assessment.get("reasons", [])) if assessment else "the automated check could not complete"
         return "ESCALATED", f"Your claim needs review by a specialist (case {action['ticket_id']}). Reason: {reasons}."
@@ -113,11 +115,29 @@ def _response(assessment: dict | None, action: dict | None, order_id: str | None
     return "REQUEST_INFO", "Please provide a valid Order ID and the reason for your claim."
 
 
+def _refund_follow_up(history: list[dict], ledger: dict, order_id: str | None) -> str | None:
+    """Answer next-step questions from the session record without repeating a refund action."""
+    if len(history) < 2 or history[-1].get("role") != "user" or not order_id:
+        return None
+    latest = str(history[-1].get("content", "")).lower()
+    if not re.search(r"what.*next|need to do|anything else|status|update|how long|when.*refund|refund.*when|processing", latest):
+        return None
+    reference = next((value for key, value in ledger.items() if key.startswith(f"{order_id}:")), None)
+    if not reference:
+        return None
+    return (f"Your refund request is on record under reference {reference}. "
+            "You don't need to submit anything else right now. Please keep this reference for follow-up. "
+            "I can't confirm a payment date from this chat.")
+
+
 def _run(history: list[dict], max_steps: int, ledger: dict, llm: Any = None) -> dict:
     if max_steps < 1:
         raise ValueError("max_steps must be positive")
     order_id = _order_id(history)
     claimed_type = _claimed_type(history)
+    follow_up = _refund_follow_up(history, ledger, order_id)
+    if follow_up:
+        return {"final_message": follow_up, "tool_trace": [], "status": "REQUEST_RECORDED"}
     intake = _intake_response(order_id, claimed_type)
     if intake:
         return {"final_message": intake, "tool_trace": [], "status": "REQUEST_INFO"}
