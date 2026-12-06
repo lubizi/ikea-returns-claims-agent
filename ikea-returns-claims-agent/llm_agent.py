@@ -72,7 +72,7 @@ def _claimed_type(history: list[dict]) -> str | None:
     if explicit and explicit.group(1) in CLAIM_TYPES:
         return explicit.group(1)
     patterns = [
-        (r"duplicate|charged twice|double.charged|two charges", "duplicate_charge"),
+        (r"duplicate|charged(?:\s+\$?\d+(?:\.\d{1,2})?)?\s+twice|billed\s+twice|double.charged|two charges", "duplicate_charge"),
         (r"damag|broken in transit", "transit_damage"),
         (r"not received|never received|haven't received|didn't receive|never arrived|hasn't arrived|not arrived|not delivered|missing parcel|missing item|package missing", "item_not_received"),
         (r"opened return|assembled return", "return_opened"),

@@ -91,9 +91,9 @@ with tab_chat:
     demo_col1, demo_col2, reset_col = st.columns([1, 1, 1])
     demo_prompt = None
     if demo_col1.button("Try ORD-1001 · duplicate charge", use_container_width=True):
-        demo_prompt = DEMO_CASES["ORD-1001 · duplicate $29.99"][2]
+        demo_prompt = "ORD-1001: " + DEMO_CASES["ORD-1001 · duplicate $29.99"][2]
     if demo_col2.button("Try ORD-1003 · missing delivery", use_container_width=True):
-        demo_prompt = DEMO_CASES["ORD-1003 · delivered but missing"][2]
+        demo_prompt = "ORD-1003: " + DEMO_CASES["ORD-1003 · delivered but missing"][2]
     if reset_col.button("Reset demo conversation", use_container_width=True):
         st.session_state.chat_messages = []
         st.session_state.chat_trace = []
