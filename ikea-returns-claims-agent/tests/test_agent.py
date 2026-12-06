@@ -46,7 +46,7 @@ class ScriptedModel:
     def __init__(self, responses):
         self.responses = iter(responses)
 
-    def bind_tools(self, tools):
+    def bind_tools(self, tools, **kwargs):
         return self
 
     def invoke(self, messages):
@@ -138,17 +138,44 @@ def test_chat_missing_delivery_escalates_and_does_not_inherit_previous_reason():
 
 
 def test_missing_delivery_reason_after_order_id_advances_to_review():
-    for reason in ("did not receive delivery", "missing delivery"):
+    for reason in ("did not receive delivery", "missing delivery", "did not deliver the item to me"):
         history = [{"role": "user", "content": "ORD-1003"},
                    {"role": "assistant", "content": "What happened with this order?"},
                    {"role": "user", "content": reason}]
         result = _run(history, 6, {}, ScriptedModel([AIMessage(content="I'll check.")]))
         assert result["status"] == "ESCALATED"
         assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
+        assert "Based on the information gathered" in result["final_message"]
+        assert "Signed at lobby" in result["final_message"]
+        assert "3 prior disputes" in result["final_message"]
+        assert "automated check could not complete" not in result["final_message"]
+
+
+def test_semantic_retry_classifies_unfamiliar_missing_item_phrasing():
+    history = [{"role": "user", "content": "ORD-1003: The dresser seems to have vanished after the delivery scan."}]
+    assert _claimed_type(history) is None
+    model = ScriptedModel([
+        AIMessage(content="I will check."),
+        AIMessage(content="", tool_calls=[tool("classify_claim_reason", {
+            "claim_type": "item_not_received", "reason_is_clear": True}, 1)]),
+    ])
+    result = _run(history, 6, {}, model)
+    assert result["status"] == "ESCALATED"
+    assert result["tool_trace"][0]["source"] == "llm_retry"
+    assert result["tool_trace"][-2]["result"]["claim_type"] == "item_not_received"
+
+
+def test_unclear_reason_requests_details_without_invented_escalation():
+    history = [{"role": "user", "content": "ORD-1003: This isn't right."}]
+    model = ScriptedModel([AIMessage(content="Can you clarify?"), AIMessage(content="No clear reason.")])
+    result = _run(history, 6, {}, model)
+    assert result["status"] == "REQUEST_INFO"
+    assert "describe what happened" in result["final_message"]
+    assert not result["tool_trace"]
 
 
 def test_model_interprets_paraphrase_not_in_keyword_list():
-    history = [{"role": "user", "content": "ORD-1003: The tracking says delivered, but the dresser isn't here."}]
+    history = [{"role": "user", "content": "ORD-1003: Tracking says delivered, but I cannot locate the dresser."}]
     assert _claimed_type(history) is None
     responses = [
         AIMessage(content="", tool_calls=[tool("check_payment_gateway", {"order_id": "ORD-1003"}, 1),
@@ -164,7 +191,7 @@ def test_model_interprets_paraphrase_not_in_keyword_list():
 
 
 def test_model_can_correct_a_misleading_return_keyword():
-    history = [{"role": "user", "content": "ORD-1003: I need to return? Actually, the dresser isn't here although tracking says delivered."}]
+    history = [{"role": "user", "content": "ORD-1003: I need to return? Actually, I cannot locate the dresser although tracking says delivered."}]
     assert _claimed_type(history) == "return_unopened"
     model = ScriptedModel([AIMessage(content="", tool_calls=[
         tool("assess_claim", {"order_id": "ORD-1003", "claim_type": "item_not_received"}, 1)]),
