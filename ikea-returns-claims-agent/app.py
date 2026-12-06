@@ -40,11 +40,15 @@ def load_demo():
     st.session_state.evidence = False
 
 
+def reset_conversation():
+    st.session_state.chat_messages = []
+    st.session_state.chat_trace = []
+    st.session_state.chat_status = None
+    st.session_state.refund_ledger = {}
+
+
 with st.sidebar:
-    st.header("Demo scenarios")
-    st.selectbox("Select a case", list(DEMO_CASES), key="demo_choice")
-    st.button("Load into claim form", on_click=load_demo, use_container_width=True)
-    st.caption("Start a fresh chat before demonstrating a second order. The demo refund ledger persists for this browser session.")
+    st.button("New conversation", on_click=reset_conversation, use_container_width=True)
 
 tab_claim, tab_chat, tab_workflow, tab_roi = st.tabs(
     ["Assess claim", "Chat with agent", "Agent workflow", "Illustrative ROI"]
@@ -52,6 +56,9 @@ tab_claim, tab_chat, tab_workflow, tab_roi = st.tabs(
 
 with tab_claim:
     st.subheader("Structured claim")
+    with st.expander("Sample cases for assessment"):
+        st.selectbox("Select a case", list(DEMO_CASES), key="demo_choice")
+        st.button("Load into claim form", on_click=load_demo)
     with st.form("claim_form"):
         st.text_input("Order ID", key="order_id")
         st.selectbox("Claim type", ["duplicate_charge", "transit_damage", "item_not_received",
@@ -85,25 +92,12 @@ with tab_claim:
 
 with tab_chat:
     st.subheader("Customer conversation")
-    st.caption("Describe a claim in your own words, or try one of the two presentation cases.")
     if "chat_messages" not in st.session_state:
         st.session_state.chat_messages = []
-    demo_col1, demo_col2, reset_col = st.columns([1, 1, 1])
-    demo_prompt = None
-    if demo_col1.button("Try ORD-1001 · duplicate charge", use_container_width=True):
-        demo_prompt = "ORD-1001: " + DEMO_CASES["ORD-1001 · duplicate $29.99"][2]
-    if demo_col2.button("Try ORD-1003 · missing delivery", use_container_width=True):
-        demo_prompt = "ORD-1003: " + DEMO_CASES["ORD-1003 · delivered but missing"][2]
-    if reset_col.button("Reset demo conversation", use_container_width=True):
-        st.session_state.chat_messages = []
-        st.session_state.chat_trace = []
-        st.session_state.refund_ledger = {}
-        st.rerun()
-    st.caption("Reset clears this browser session's fictional conversation and simulated refund records.")
     for message in st.session_state.chat_messages:
         with st.chat_message(message["role"]):
             st.markdown(message["content"])
-    prompt = demo_prompt or st.chat_input("For example: I was charged twice for ORD-1001...")
+    prompt = st.chat_input("Describe your return or claim...")
     if prompt:
         st.session_state.chat_messages.append({"role": "user", "content": prompt})
         try:
@@ -116,15 +110,14 @@ with tab_chat:
             st.rerun()
         except ValueError as exc:
             st.error(str(exc))
+with tab_workflow:
+    st.subheader("How the decision is made")
     if st.session_state.get("chat_trace"):
         with st.expander(f"Internal audit trail · latest response: {st.session_state.get('chat_status', 'unknown')}"):
-            st.caption("These are fictional lookup and policy results for the latest reply. Customers would not see this staff view.")
+            st.caption("Fictional lookup and policy results for staff review.")
             for step in st.session_state.chat_trace:
                 st.write(f"**{step['tool']}**" + (" · completed by code" if step.get("source") else ""))
                 st.json({"arguments": step["args"], "result": step["result"]})
-
-with tab_workflow:
-    st.subheader("How the decision is made")
     st.markdown("""
 1. The LLM interprets the customer's message and calls the payment, shipping and customer-risk tools.
 2. `assess_claim` applies fictional policy in Python. The assessment requires all three matching checks.
