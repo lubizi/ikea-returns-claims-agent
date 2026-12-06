@@ -1,43 +1,12 @@
 [
-  {
-    "order_id": "HK-2026-1001",
-    "customer_email": "alex.chan@example.com",
-    "purchase_date": "2026-10-22",
-    "delivery_date": "2026-10-25",
-    "item_name": "LAGKAPTEN / ALEX desk",
-    "total_hkd": 1299,
-    "status": "Delivered",
-    "previous_claims": 0
-  },
-  {
-    "order_id": "HK-2026-1002",
-    "customer_email": "jamie.wong@example.com",
-    "purchase_date": "2026-09-10",
-    "delivery_date": "2026-09-18",
-    "item_name": "KIVIK three-seat sofa",
-    "total_hkd": 4599,
-    "status": "Delivered",
-    "previous_claims": 0
-  },
-  {
-    "order_id": "HK-2026-1003",
-    "customer_email": "sam.lee@example.com",
-    "purchase_date": "2026-11-02",
-    "delivery_date": "2026-11-05",
-    "item_name": "HEKTAR floor lamp",
-    "total_hkd": 699,
-    "status": "Delivered",
-    "previous_claims": 1
-  },
-  {
-    "order_id": "HK-2026-1004",
-    "customer_email": "taylor.lam@example.com",
-    "purchase_date": "2025-06-01",
-    "delivery_date": "2025-06-05",
-    "item_name": "BILLY bookcase",
-    "total_hkd": 799,
-    "status": "Delivered",
-    "previous_claims": 2
-  }
+  {"order_id":"ORD-1001","customer_id":"CUST-88","item":"LACK side table","amount":29.99,"charges":[{"tx_id":"TX-901","amount":29.99,"status":"SETTLED"},{"tx_id":"TX-902","amount":29.99,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":3,"proof":"Front door photo"},"customer":{"past_disputes_90d":0},"demo":"Duplicate charge, auto-refund"},
+  {"order_id":"ORD-1002","customer_id":"CUST-42","item":"BILLY bookcase","amount":89.00,"charges":[{"tx_id":"TX-905","amount":89.00,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":65,"proof":"Recipient signature"},"customer":{"past_disputes_90d":1},"demo":"Late transit damage and high value, human review"},
+  {"order_id":"ORD-1003","customer_id":"CUST-19","item":"MALM dresser","amount":249.00,"charges":[{"tx_id":"TX-910","amount":249.00,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":2,"proof":"Signed at lobby"},"customer":{"past_disputes_90d":3},"demo":"Missing item with delivery proof and dispute history, human review"},
+  {"order_id":"ORD-1004","customer_id":"CUST-33","item":"STOCKHOLM rug","amount":199.00,"charges":[{"tx_id":"TX-914","amount":199.00,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":20,"proof":"Front door photo"},"customer":{"past_disputes_90d":0},"demo":"High-value return, human review"},
+  {"order_id":"ORD-1005","customer_id":"CUST-55","item":"FRAKTA bag set","amount":18.50,"charges":[{"tx_id":"TX-920","amount":18.50,"status":"SETTLED"},{"tx_id":"TX-921","amount":18.50,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":4,"proof":"Front door photo"},"customer":{"past_disputes_90d":0},"demo":"Second low-value duplicate charge, auto-refund"},
+  {"order_id":"ORD-1006","customer_id":"CUST-66","item":"LAMPAN lamp","amount":39.99,"charges":[{"tx_id":"TX-930","amount":39.99,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":5,"proof":"Recipient signature"},"customer":{"past_disputes_90d":0},"demo":"Recent damage, evidence review required"},
+  {"order_id":"ORD-1007","customer_id":"CUST-77","item":"MARIUS stool","amount":24.99,"charges":[{"tx_id":"TX-940","amount":24.99,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":45,"proof":"Front door photo"},"customer":{"past_disputes_90d":0},"demo":"Late low-value damage, reject"},
+  {"order_id":"ORD-1008","customer_id":"CUST-80","item":"LACK coffee table","amount":42.00,"charges":[{"tx_id":"TX-950","amount":42.00,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":200,"proof":"Recipient signature"},"customer":{"past_disputes_90d":0},"demo":"Opened return after 180 days, reject"},
+  {"order_id":"ORD-1009","customer_id":"CUST-90","item":"RÅSKOG trolley","amount":35.00,"charges":[{"tx_id":"TX-960","amount":35.00,"status":"SETTLED"}],"shipping":{"status":"IN_TRANSIT","days_since_delivery":null,"proof":null},"customer":{"past_disputes_90d":0},"demo":"Parcel still in transit, status update"},
+  {"order_id":"ORD-1010","customer_id":"CUST-10","item":"LAMPAN lamp","amount":19.99,"charges":[{"tx_id":"TX-970","amount":19.99,"status":"SETTLED"}],"shipping":{"status":"DELIVERED","days_since_delivery":2,"proof":"Recipient signature"},"customer":{"past_disputes_90d":0},"demo":"Safety report, urgent human review"}
 ]
-
